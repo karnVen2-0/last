@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Study Dashboard | HakiVen</title>
+  <script>
+  tailwind.config = {
+    darkMode: 'class',
+  }
+</script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    
+    ::-webkit-scrollbar {
+      width: 8px; 
+      height: 8px;
+    }
+    
+    ::-webkit-scrollbar-track {
+      background:  #f1f1f1; 
+      border-radius: 10px;
+    }
+    
+    ::-webkit-scrollbar-thumb {
+      background: #888; 
+      border-radius: 10px;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .fade-in {
+      animation: fadeIn 0.5s ease-in-out forwards;
+    }
+    
+    .progress-ring__circle {
+      transition: stroke-dashoffset 0.5s;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+    
+    .details-card {
+      transition: all 0.3s ease;
+      border-left: 4px solid transparent;
+    }
+    
+    .details-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    }
+    
+    .loading-spinner {
+      border-top-color: #3b82f6;
+      animation: spinner 0.8s linear infinite;
+    }
+    
+    @keyframes spinner {
+      to { transform: rotate(360deg); }
+    }
+    
+    .month-btn {
+      transition: all 0.2s ease;
+    }
+    
+    .month-btn:hover {
+      transform: translateY(-1px);
+    }
+    
+    .month-btn.active {
+      background-color: #1e40af;
+      color: white;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    .chart-container {
+      position: relative;
+      height: 320px;
+      width: 100%;
+    }
+    
+    .gradient-text {
+      background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    
+    .pulse {
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4); }
+      70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+    }
+    
+    .tooltip {
+      position: relative;
+    }
+    
+    .tooltip .tooltip-text {
+      visibility: hidden;
+      width: 120px;
+      background-color: #1e293b;
+      color: #fff;
+      text-align: center;
+      border-radius: 6px;
+      padding: 5px;
+      position: absolute;
+      z-index: 1;
+      bottom: 125%;
+      left: 50%;
+      transform: translateX(-50%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    
+    .tooltip:hover .tooltip-text {
+      visibility: visible;
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+  <!-- Loading State -->
+  <div id="loading" class="fixed inset-0 bg-white bg-opacity-90 flex flex-col items-center justify-center z-50">
+    <div class="h-16 w-16 rounded-full border-4 border-gray-200 border-t-blue-500 loading-spinner mb-4"></div>
+    <h3 class="text-lg font-medium text-gray-700">Loading your data...</h3>
+    <p class="text-gray-500 text-sm mt-1">This might take a moment</p>
+  </div>
+
+  <!-- Main Container -->
+  <div class="container mx-auto px-4 py-6 md:py-8 max-w-7xl">
+    <!-- Header Section -->
+    <header class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-6 fade-in">
+      <div class="flex flex-col">
+        <h1 class="text-3xl md:text-4xl font-bold text-gray-800 flex items-center">
+          <span class="gradient-text">HakiVen</span>
+          <span class="ml-2 text-blue-500 text-2xl">📚</span>
+        </h1>
+        <p class="text-gray-600 mt-1">Your personal productivity analytics dashboard</p>
+      </div>
+      
+      <div class="flex flex-col md:flex-row items-start md:items-center gap-4 w-full md:w-auto">
+        <div id="auth-status" class="hidden md:flex items-center gap-2">
+          <div class="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
+            <i class="fas fa-user text-sm"></i>
+          </div>
+          <span id="user-email" class="text-sm text-gray-600 max-w-xs truncate"></span>
+          <button id="sign-out-btn" class="text-sm bg-gray-200 hover:bg-gray-300 px-3 py-1 rounded-lg transition-colors">
+            Sign Out
+          </button>
+        </div>
+        <a href="../public/index.html" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg transition-all shadow-md hover:shadow-lg flex items-center justify-center w-full md:w-auto">
+          <i class="fas fa-plus mr-2"></i>Add New Entry
+        </a>
+      </div>
+    </header>
+
+    <!-- Month Filter Section -->
+    <div class="bg-white rounded-xl shadow-md p-4 md:p-6 mb-8 fade-in">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <h2 class="text-lg font-semibold text-gray-800 flex items-center">
+          <i class="fas fa-filter mr-2 text-blue-500"></i>Filter by Month
+        </h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="all-months" class="month-btn bg-blue-600 text-white px-4 py-2 rounded-lg active">
+            All Time
+          </button>
+          <!-- Months will be added dynamically here -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8 fade-in" id="summaryCards">
+      <!-- Summary cards will be populated here -->
+    </div>
+
+    <!-- Main Dashboard Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <!-- Left Column (2/3 width) -->
+      <div class="lg:col-span-2 space-y-8">
+        <!-- Time Tracking Chart -->
+        <div class="bg-white rounded-xl shadow-md p-6 fade-in">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-semibold text-gray-800 flex items-center">
+              <i class="fas fa-clock mr-2 text-blue-500"></i>Time Tracking
+            </h2>
+            <div class="tooltip">
+              <button class="text-gray-400 hover:text-gray-600">
+                <i class="fas fa-info-circle"></i>
+              </button>
+              <span class="tooltip-text">Shows your available vs actual study hours</span>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="timeChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Topic Progress Over Time -->
+        <div class="bg-white rounded-xl shadow-md p-6 fade-in">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-semibold text-gray-800 flex items-center">
+              <i class="fas fa-chart-line mr-2 text-purple-500"></i>Topic Progress Over Time
+            </h2>
+            <div class="tooltip">
+              <button class="text-gray-400 hover:text-gray-600">
+                <i class="fas fa-info-circle"></i>
+              </button>
+              <span class="tooltip-text">Cumulative hours spent on each topic</span>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="topicsOverTimeChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Bottom Row - Week Pattern & Utilization -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <!-- Week Pattern Chart -->
+          <div class="bg-white rounded-xl shadow-md p-6 fade-in">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-xl font-semibold text-gray-800 flex items-center">
+                <i class="fas fa-calendar-week mr-2 text-green-500"></i>Weekly Pattern
+              </h2>
+              <div class="tooltip">
+                <button class="text-gray-400 hover:text-gray-600">
+                  <i class="fas fa-info-circle"></i>
+                </button>
+                <span class="tooltip-text">Your average study hours by day of week</span>
+              </div>
+            </div>
+            <div class="chart-container">
+              <canvas id="weekPatternChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Utilization Ring -->
+          <div class="bg-white rounded-xl shadow-md p-6 fade-in">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-xl font-semibold text-gray-800 flex items-center">
+                <i class="fas fa-chart-pie mr-2 text-indigo-500"></i>Time Utilization
+              </h2>
+              <div class="tooltip">
+                <button class="text-gray-400 hover:text-gray-600">
+                  <i class="fas fa-info-circle"></i>
+                </button>
+                <span class="tooltip-text">Percentage of available time you actually studied</span>
+              </div>
+            </div>
+            <div class="flex flex-col items-center justify-center">
+              <div class="relative w-48 h-48 mb-6">
+                <svg class="w-full h-full" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="45" fill="none" stroke="#e5e7eb" stroke-width="8"/>
+                  <circle
+                    id="utilization-ring"
+                    cx="50" cy="50" r="45" fill="none"
+                    stroke="#8b5cf6" stroke-width="8"
+                    stroke-linecap="round"
+                    transform="rotate(-90 50 50)"
+                  />
+                </svg>
+                <div class="absolute inset-0 flex items-center justify-center flex-col">
+                  <span id="utilization-percent" class="text-4xl font-bold text-gray-800">0%</span>
+                  <span class="text-sm text-gray-500 mt-1">Utilization</span>
+                </div>
+              </div>
+              <div class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white p-4 rounded-xl w-full text-center shadow-lg">
+                <p class="text-sm font-medium">"Consistency is the key to mastery"</p>
+                <p class="text-xs mt-1 opacity-90">Track your progress daily for best results</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column (1/3 width) -->
+      <div class="space-y-8">
+        <!-- Study Topics Breakdown -->
+        <div class="bg-white rounded-xl shadow-md p-6 fade-in">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-semibold text-gray-800 flex items-center">
+              <i class="fas fa-book-open mr-2 text-pink-500"></i>Study Topics
+            </h2>
+            <div class="tooltip">
+              <button class="text-gray-400 hover:text-gray-600">
+                <i class="fas fa-info-circle"></i>
+              </button>
+              <span class="tooltip-text">Breakdown of your study time by topic</span>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="topicsChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Study Details -->
+        <div class="bg-white rounded-xl shadow-md p-6 fade-in">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-semibold text-gray-800 flex items-center">
+              <i class="fas fa-list-ul mr-2 text-yellow-500"></i>Study Details
+            </h2>
+            <div class="tooltip">
+              <button class="text-gray-400 hover:text-gray-600">
+                <i class="fas fa-info-circle"></i>
+              </button>
+              <span class="tooltip-text">Detailed log of your study sessions</span>
+            </div>
+          </div>
+          <div class="relative mb-4">
+            <input type="text" id="search-input" placeholder="Search by date or topics..." 
+              class="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all">
+            <i class="fas fa-search absolute left-3 top-3 text-gray-400"></i>
+          </div>
+          <div class="overflow-y-auto" style="max-height: 117.5vh;" id="details-container">
+            <!-- Details will appear here -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Insights Section -->
+    <div class="mt-12 bg-white rounded-xl shadow-md p-6 fade-in">
+      <h2 class="text-xl font-semibold text-gray-800 mb-6 flex items-center">
+        <i class="fas fa-lightbulb mr-2 text-blue-500"></i>Personalized Insights
+      </h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="insights-container">
+        <!-- Insights will appear here -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Capture Dashboard Button -->
+  <button id="capture-btn" class="fixed bottom-6 right-6 bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-full shadow-xl flex items-center transition-all hover:scale-105 z-40">
+    <i class="fas fa-camera mr-2"></i>
+    <span class="hidden sm:inline">Capture Dashboard</span>
+  </button>
+
+  <script>
+    // Initialize Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyAvwC7n8Rap05Mqyjuks9VVtFx6wbx9t00",
+      authDomain: "fire-now-cc2b6.firebaseapp.com",
+      projectId: "fire-now-cc2b6",
+      storageBucket: "fire-now-cc2b6.appspot.com",
+      messagingSenderId: "174358495539",
+      appId: "1:174358495539:web:98d054cf540042ba4e3e46",
+      measurementId: "G-24E69GKXQR"
+    };
+
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const auth = firebase.auth();
+
+    // Global variables
+    const topicColors = {};
+    let timeChart, topicsChart, weekPatternChart, topicsOverTimeChart;
+    let allStudyData = []; // Store all data for search functionality
+    let filteredData = []; // Store filtered data for month selection
+
+    // Auth state listener
+    auth.onAuthStateChanged((user) => {
+      if (user) {
+        // User is signed in
+        document.getElementById('auth-status').classList.remove('hidden');
+        document.getElementById('user-email').textContent = user.email;
+        loadData(user.uid); // Pass user ID to load data
+      } else {
+        // User is signed out
+        window.location.href = "login.html"; // Redirect to login page
+      }
+    });
+
+    // Sign out handler
+    document.getElementById('sign-out-btn').addEventListener('click', () => {
+      auth.signOut();
+    });
+
+    // Show loading spinner
+    function showLoading() {
+      document.getElementById('loading').classList.remove('hidden');
+    }
+
+    // Hide loading spinner
+    function hideLoading() {
+      document.getElementById('loading').classList.add('hidden');
+    }
+
+    // Capture Dashboard Function
+    async function captureDashboard() {
+      const btn = document.getElementById('capture-btn');
+      const originalText = btn.innerHTML;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i><span class="hidden sm:inline">Capturing...</span>';
+      btn.disabled = true;
+      
+      // Wait until data is loaded
+      if (allStudyData.length === 0) {
+        await new Promise(resolve => {
+          const checkData = setInterval(() => {
+            if (allStudyData.length > 0) {
+              clearInterval(checkData);
+              resolve();
+            }
+          }, 500);
+        });
+      }
+
+      // Wait for charts to render
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      // Hide capture button temporarily
+      btn.style.opacity = '0';
+
+      try {
+        const canvas = await html2canvas(document.body, {
+          scrollY: -window.scrollY,
+          scale: 2, // Higher quality
+          ignoreElements: (element) => element.id === 'capture-btn',
+          logging: false
+        });
+
+        // Create download link
+        const link = document.createElement('a');
+        const timestamp = new Date().toISOString().slice(0,10).replace(/-/g, '');
+        link.download = `hakiven-dashboard-${timestamp}.png`;
+        link.href = canvas.toDataURL('image/png', 1.0);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        // Show success notification
+        const notification = document.createElement('div');
+        notification.className = 'fixed bottom-6 left-6 bg-green-500 text-white px-4 py-2 rounded-lg shadow-lg flex items-center z-50';
+        notification.innerHTML = '<i class="fas fa-check-circle mr-2"></i> Dashboard captured successfully!';
+        document.body.appendChild(notification);
+        setTimeout(() => notification.remove(), 3000);
+        
+      } catch (error) {
+        console.error('Capture error:', error);
+        const notification = document.createElement('div');
+        notification.className = 'fixed bottom-6 left-6 bg-red-500 text-white px-4 py-2 rounded-lg shadow-lg flex items-center z-50';
+        notification.innerHTML = '<i class="fas fa-exclamation-circle mr-2"></i> Failed to capture dashboard';
+        document.body.appendChild(notification);
+        setTimeout(() => notification.remove(), 3000);
+      } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+        btn.style.opacity = '1';
+      }
+    }
+
+    // Add event listener for capture button
+    document.getElementById('capture-btn').addEventListener('click', captureDashboard);
+
+    // Load data from Firestore
+    function loadData(userId) {
+      showLoading();
+      db.collection("users").doc(userId).collection("studyLogs")
+        .orderBy("timestamp", "asc")
+        .get()
+        .then((snapshot) => {
+          const studyData = snapshot.docs.map(doc => {
+            const data = doc.data();
+            
+            // Process date
+            if (!data.date && data.timestamp && data.timestamp.toDate) {
+              const date = data.timestamp.toDate();
+              // Use UTC to avoid timezone issues
+  data.date = `${date.getUTCDate()}-${date.toLocaleString('en-US', { 
+    month: 'short', 
+    timeZone: 'UTC' 
+  })}`;
+}
+            
+            // Convert hours to numeric values
+            data.hoursWorkedNumeric = convertToHours(data.hoursWorked || data.hoursWorkedNumeric);
+            data.totalHoursNumeric = convertToHours(data.totalHoursAvailable || data.totalHoursNumeric);
+            
+            // Calculate utilization percentage
+            data.utilization = data.totalHoursNumeric > 0 
+              ? (data.hoursWorkedNumeric / data.totalHoursNumeric)
+              : 0;
+            
+            // Add document ID for reference
+            data.id = doc.id;
+            
+            return data;
+          });
+          
+          allStudyData = studyData;
+          filteredData = [...allStudyData]; // Initialize filteredData with all data
+          
+          // Get available months and render buttons
+          const months = getAvailableMonths(studyData);
+          renderMonthButtons(months);
+          
+          initializeDashboard(studyData);
+          hideLoading();
+        })
+        .catch((error) => {
+          console.error("Error loading data:", error);
+          hideLoading();
+          // Show error notification
+          const notification = document.createElement('div');
+          notification.className = 'fixed bottom-6 left-6 bg-red-500 text-white px-4 py-2 rounded-lg shadow-lg flex items-center z-50';
+          notification.innerHTML = '<i class="fas fa-exclamation-circle mr-2"></i> Error loading data. Please try again.';
+          document.body.appendChild(notification);
+          setTimeout(() => notification.remove(), 3000);
+        });
+    }
+
+    // Initialize dashboard with data
+    function initializeDashboard(data) {
+      if (!data || data.length === 0) {
+        document.getElementById('details-container').innerHTML = 
+          '<div class="text-center py-12">' +
+            '<i class="fas fa-book-open text-4xl text-gray-300 mb-4"></i>' +
+            '<p class="text-gray-500">No study data available yet.</p>' +
+            '<p class="text-gray-400 text-sm mt-2">Add your first entry to get started!</p>' +
+          '</div>';
+        return;
+      }
+      
+      generateTopicColors(getAllTopics(data));
+      updateDashboardWithFilteredData();
+      setupSearch();
+    }
+
+    // Enhanced helper function to convert time strings to hours
+    function convertToHours(timeValue) {
+      if (typeof timeValue === 'number') return timeValue;
+      if (!timeValue) return 0;
+      
+      const cleanString = timeValue.toString()
+        .replace('hours', '')
+        .replace('hour', '')
+        .replace('(No data)', '')
+        .trim();
+      
+      if (cleanString.includes(':')) {
+        const [hours, minutes] = cleanString.split(':').map(Number);
+        return hours + (minutes / 60);
+      }
+      
+      return parseFloat(cleanString) || 0;
+    }
+
+    // Function to extract months from data
+    function getAvailableMonths(data) {
+      const months = new Set();
+      
+      data.forEach(entry => {
+        if (entry.timestamp && entry.timestamp.toDate) {
+          const date = entry.timestamp.toDate();
+          const monthYear = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+          months.add(monthYear);
+        }
+      });
+      
+      return Array.from(months).sort();
+    }
+
+    // Function to render month buttons
+    function renderMonthButtons(months) {
+      const container = document.querySelector('.flex-wrap.gap-2'); // The container after "All Time" button
+      
+      // Clear existing buttons (except "All Time")
+      const buttons = container.querySelectorAll('.month-btn:not(#all-months)');
+      buttons.forEach(btn => btn.remove());
+      
+      // Add month buttons
+      months.forEach(month => {
+        const [year, monthNum] = month.split('-');
+        const monthName = new Date(year, monthNum - 1).toLocaleString('default', { month: 'short', year: 'numeric' });
+        
+        const button = document.createElement('button');
+        button.className = 'month-btn bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded-lg transition-colors';
+        button.textContent = monthName;
+        button.dataset.month = month;
+        
+        button.addEventListener('click', () => {
+          filterByMonth(month);
+          // Update active state
+          document.querySelectorAll('.month-btn').forEach(btn => btn.classList.remove('active'));
+          button.classList.add('active');
+        });
+        
+        container.appendChild(button);
+      });
+    }
+
+    // Function to filter data by month
+    function filterByMonth(monthYear) {
+      if (monthYear === 'all') {
+        filteredData = [...allStudyData];
+      } else {
+        const [year, month] = monthYear.split('-').map(Number);
+        filteredData = allStudyData.filter(entry => {
+          if (!entry.timestamp || !entry.timestamp.toDate) return false;
+          const date = entry.timestamp.toDate();
+          return date.getFullYear() === year && (date.getMonth() + 1) === month;
+        });
+      }
+      
+      // Update all charts and cards with filtered data
+      updateDashboardWithFilteredData();
+    }
+
+    // Function to update all dashboard components with filtered data
+    function updateDashboardWithFilteredData() {
+      updateSummaryCards(filteredData);
+      updateTimeChart(filteredData);
+      updateWeekPatternChart(filteredData);
+      updateTopicsChart(filteredData);
+      updateDetailsCards(filteredData);
+      updateUtilizationRing(filteredData);
+      updateTopicsOverTimeChart(filteredData);
+      generateInsights(filteredData);
+    }
+
+    // Update summary cards
+    function updateSummaryCards(data) {
+      const summaryCards = document.getElementById('summaryCards');
+      
+      if (data.length === 0) {
+        summaryCards.innerHTML = `
+          <div class="col-span-4 bg-white rounded-xl shadow-md p-6 text-center">
+            <i class="fas fa-exclamation-circle text-3xl text-gray-300 mb-3"></i>
+            <h3 class="text-gray-700 font-medium">No data available for selected period</h3>
+            <p class="text-gray-500 text-sm mt-1">Try selecting a different time range</p>
+          </div>`;
+        return;
+      }
+      
+      const totalDays = data.length;
+      const totalWorked = data.reduce((sum, day) => sum + day.hoursWorkedNumeric, 0);
+      const avgUtilization = (data.reduce((sum, day) => sum + day.utilization, 0) / data.length * 100);
+      const mostActiveDay = data.reduce((max, day) => day.hoursWorkedNumeric > max.hoursWorkedNumeric ? day : max, data[0]);
+
+      summaryCards.innerHTML = `
+        <div class="bg-white rounded-xl shadow-md p-6 flex items-center border-l-4 border-blue-500 hover:shadow-lg transition-shadow">
+          <div class="mr-4 text-blue-500 bg-blue-100 p-3 rounded-full">
+            <i class="fas fa-calendar-alt text-xl"></i>
+          </div>
+          <div>
+            <p class="text-gray-500 text-sm">Days Tracked</p>
+            <h3 class="text-2xl font-bold text-gray-800">${totalDays}</h3>
+          </div>
+        </div>
+        
+        <div class="bg-white rounded-xl shadow-md p-6 flex items-center border-l-4 border-green-500 hover:shadow-lg transition-shadow">
+          <div class="mr-4 text-green-500 bg-green-100 p-3 rounded-full">
+            <i class="fas fa-clock text-xl"></i>
+          </div>
+          <div>
+            <p class="text-gray-500 text-sm">Total Hours</p>
+            <h3 class="text-2xl font-bold text-gray-800">${totalWorked.toFixed(1)}</h3>
+          </div>
+        </div>
+        
+        <div class="bg-white rounded-xl shadow-md p-6 flex items-center border-l-4 border-purple-500 hover:shadow-lg transition-shadow">
+          <div class="mr-4 text-purple-500 bg-purple-100 p-3 rounded-full">
+            <i class="fas fa-percentage text-xl"></i>
+          </div>
+          <div>
+            <p class="text-gray-500 text-sm">Avg Utilization</p>
+            <h3 class="text-2xl font-bold text-gray-800">${avgUtilization.toFixed(1)}%</h3>
+          </div>
+        </div>
+        
+        <div class="bg-white rounded-xl shadow-md p-6 flex items-center border-l-4 border-yellow-500 hover:shadow-lg transition-shadow">
+          <div class="mr-4 text-yellow-500 bg-yellow-100 p-3 rounded-full">
+            <i class="fas fa-trophy text-xl"></i>
+          </div>
+          <div>
+            <p class="text-gray-500 text-sm">Best Day</p>
+            <h3 class="text-2xl font-bold text-gray-800">${mostActiveDay.date}</h3>
+            <p class="text-gray-600 text-sm">${mostActiveDay.hoursWorkedNumeric.toFixed(1)} hours</p>
+          </div>
+        </div>`;
+    }
+
+    // Generate consistent colors for each topic
+    function generateTopicColors(topics) {
+      const colors = [
+        '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899',
+        '#14B8A6', '#84CC16', '#F97316', '#6366F1', '#D946EF'
+      ];
+      topics.forEach((topic, i) => {
+        topicColors[topic] = colors[i % colors.length];
+      });
+    }
+
+    // Extract all unique topics from data
+    function getAllTopics(data) {
+      const topics = new Set();
+      data.forEach(day => {
+        if (day.topics) {
+          day.topics.forEach(t => topics.add(t.topic.toLowerCase()));
+        }
+      });
+      return Array.from(topics);
+    }
+
+    // Update the topics-over-time chart
+    function updateTopicsOverTimeChart(data) {
+      const ctx = document.getElementById('topicsOverTimeChart')?.getContext('2d');
+      if (!ctx) return;
+
+      // Safely destroy previous chart
+      if (topicsOverTimeChart instanceof Chart) {
+        topicsOverTimeChart.destroy();
+      }
+
+      // Process data with proper chronological sorting
+      const sortedData = [...data].sort((a, b) => {
+        const timeA = a.timestamp?.toMillis?.() || new Date(a.date).getTime();
+        const timeB = b.timestamp?.toMillis?.() || new Date(b.date).getTime();
+        return timeA - timeB;
+      });
+
+      const topicsData = {};
+      const dates = sortedData.map(day => {
+        if (day.timestamp?.toDate) {
+          return day.timestamp.toDate().toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric'
+          });
+        }
+        return day.date;
+      });
+
+      // Initialize topic data with daily values (non-cumulative)
+      sortedData.forEach(day => {
+        // First initialize all known topics with 0 for this day
+        Object.keys(topicsData).forEach(topicKey => {
+          topicsData[topicKey].data.push(0);
+        });
+
+        // Then update with actual values for topics studied this day
+        if (day.topics) {
+          day.topics.forEach(({ topic, hours }) => {
+            const normalizedTopic = topic.toLowerCase();
+            if (!topicsData[normalizedTopic]) {
+              topicsData[normalizedTopic] = {
+                label: topic,
+                data: Array(sortedData.indexOf(day)).fill(0) // Fill previous days with 0
+              };
+            }
+            // Set the value for this day (overwrites the 0 we pushed earlier if topic exists)
+            topicsData[normalizedTopic].data[sortedData.indexOf(day)] = hours;
+          });
+        }
+      });
+
+      // Create chart
+      topicsOverTimeChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: dates,
+          datasets: Object.values(topicsData).map(topic => ({
+            label: topic.label,
+            data: topic.data,
+            borderColor: topicColors[topic.label.toLowerCase()] || '#3B82F6',
+            borderWidth: 2,
+            backgroundColor: 'rgba(255, 255, 255, 0.1)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: 3,
+            pointHoverRadius: 5
+          }))
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { 
+              beginAtZero: true,
+              grid: {
+                color: 'rgba(0, 0, 0, 0.05)'
+              },
+              ticks: {
+                callback: function(value) {
+                  return value + 'h';
+                }
+              }
+            },
+            x: { 
+              grid: {
+                display: false
+              },
+              ticks: {
+                maxRotation: 45,
+                minRotation: 45
+              }
+            }
+          },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                boxWidth: 12,
+                padding: 20
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  return `${context.dataset.label}: ${context.raw.toFixed(1)} hours`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Update time chart
+    function updateTimeChart(data) {
+      const ctx = document.getElementById('timeChart')?.getContext('2d');
+      if (!ctx) return;
+
+      // Sort data chronologically using timestamp
+      const sortedData = [...data].sort((a, b) => {
+        // Handle cases where timestamp might be missing
+        const timeA = a.timestamp?.toMillis?.() || new Date(a.date).getTime();
+        const timeB = b.timestamp?.toMillis?.() || new Date(b.date).getTime();
+        return timeA - timeB;
+      });
+
+      // Generate consistent date labels
+      const dates = sortedData.map(item => {
+        if (item.timestamp?.toDate) {
+          return item.timestamp.toDate().toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric'
+          });
+        }
+        return item.date;
+      });
+      
+      const available = sortedData.map(item => item.totalHoursNumeric);
+      const worked = sortedData.map(item => item.hoursWorkedNumeric);
+
+      // Destroy previous chart if exists
+      if (timeChart) timeChart.destroy();
+
+      timeChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: dates,
+          datasets: [
+            {
+              label: 'Available Hours',
+              data: available,
+              backgroundColor: 'rgba(59, 130, 246, 0.7)',
+              borderColor: 'rgba(59, 130, 246, 1)',
+              borderWidth: 1,
+              borderRadius: 4,
+              barPercentage: 0.8
+            },
+            {
+              label: 'Hours Worked',
+              data: worked,
+              backgroundColor: 'rgba(16, 185, 129, 0.7)',
+              borderColor: 'rgba(16, 185, 129, 1)',
+              borderWidth: 1,
+              type: 'line',
+              tension: 0.3,
+              pointRadius: 4,
+              pointHoverRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { 
+              beginAtZero: true,
+              grid: {
+                color: 'rgba(0, 0, 0, 0.05)'
+              },
+              ticks: {
+                callback: function(value) {
+                  return value + 'h';
+                }
+              }
+            },
+            x: {
+              grid: {
+                display: false
+              },
+              ticks: {
+                maxRotation: 45,
+                minRotation: 45
+              }
+            }
+          },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                boxWidth: 12,
+                padding: 20
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  return `${context.dataset.label}: ${context.raw.toFixed(1)} hours`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Update week pattern chart
+    function updateWeekPatternChart(data) {
+      const ctx = document.getElementById('weekPatternChart')?.getContext('2d');
+      if (!ctx) return;
+      
+      const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const weeklyData = [0, 0, 0, 0, 0, 0, 0];
+      const weeklyCount = [0, 0, 0, 0, 0, 0, 0];
+      
+      data.forEach(day => {
+        if (day.timestamp && day.timestamp.toDate) {
+          const date = day.timestamp.toDate();
+          const dayOfWeek = date.getDay();
+          weeklyData[dayOfWeek] += day.hoursWorkedNumeric;
+          weeklyCount[dayOfWeek]++;
+        }
+      });
+      
+      const weeklyAvg = weeklyData.map((total, i) => weeklyCount[i] > 0 ? total / weeklyCount[i] : 0);
+      
+      // Destroy previous chart if exists
+      if (weekPatternChart) weekPatternChart.destroy();
+      
+      weekPatternChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: daysOfWeek,
+          datasets: [{
+            label: 'Avg Hours Worked',
+            data: weeklyAvg,
+            backgroundColor: 'rgba(139, 92, 246, 0.7)',
+            borderColor: 'rgba(139, 92, 246, 1)',
+            borderWidth: 1,
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              grid: {
+                color: 'rgba(0, 0, 0, 0.05)'
+              },
+              ticks: {
+                callback: function(value) {
+                  return value + 'h';
+                }
+              }
+            },
+            x: {
+              grid: {
+                display: false
+              }
+            }
+          },
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  return `Avg: ${context.raw.toFixed(1)} hours`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Update topics chart
+    function updateTopicsChart(data) {
+      const ctx = document.getElementById('topicsChart')?.getContext('2d');
+      if (!ctx) return;
+      
+      const topicHours = {};
+      const topicDisplayNames = {}; // To store original display names
+      
+      // Aggregate hours by topic across all days
+      data.forEach(day => {
+        if (day.topics && Array.isArray(day.topics)) {
+          day.topics.forEach(topicObj => {
+            if (topicObj.topic && topicObj.hours) {
+              const normalized = topicObj.normalizedTopic || topicObj.topic.toLowerCase();
+              topicHours[normalized] = (topicHours[normalized] || 0) + topicObj.hours;
+              // Store the most recently used display name for this topic
+              topicDisplayNames[normalized] = topicObj.topic;
+            }
+          });
+        }
+      });
+      
+      // Sort topics by hours and take top 5
+      const sortedTopics = Object.entries(topicHours)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5);
+      
+      // Use the display names but keep the grouping by lowercase
+      const labels = sortedTopics.map(([normalized, hours]) => 
+        topicDisplayNames[normalized] || normalized);
+      const hoursData = sortedTopics.map(([_, hours]) => hours);
+      
+      // Destroy previous chart if exists
+      if (topicsChart) topicsChart.destroy();
+      
+      topicsChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: hoursData,
+            backgroundColor: [
+              'rgba(59, 130, 246, 0.7)',
+              'rgba(16, 185, 129, 0.7)',
+              'rgba(245, 158, 11, 0.7)',
+              'rgba(139, 92, 246, 0.7)',
+              'rgba(244, 63, 94, 0.7)'
+            ],
+            borderWidth: 1,
+            borderColor: 'rgba(255, 255, 255, 0.8)'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '70%',
+          plugins: {
+            legend: {
+              position: 'right',
+              labels: {
+                boxWidth: 12,
+                padding: 20,
+                font: {
+                  size: 12
+                }
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  const label = context.label || '';
+                  const value = context.raw || 0;
+                  const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                  const percentage = Math.round((value / total) * 100);
+                  return `${label}: ${value.toFixed(1)} hours (${percentage}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Update details cards
+    function updateDetailsCards(data) {
+      const container = document.getElementById('details-container');
+      container.innerHTML = '';
+      
+      if (data.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12">
+            <i class="fas fa-search text-3xl text-gray-300 mb-3"></i>
+            <p class="text-gray-500">No matching entries found</p>
+            <p class="text-gray-400 text-sm mt-1">Try a different search term</p>
+          </div>`;
+        return;
+      }
+      
+      data.forEach(day => {
+        const utilization = (day.utilization * 100).toFixed(1);
+        const progressColor = getProgressColor(day.utilization);
+        
+        // Format topics for display
+        let topicsDisplay = 'No specific topic recorded';
+        if (day.topics && Array.isArray(day.topics)) {
+          topicsDisplay = day.topics.map(t => 
+            `<span class="inline-block bg-gray-100 rounded-full px-2.5 py-1 text-xs font-medium text-gray-800 mr-1 mb-1">
+              ${t.topic} (${t.hours.toFixed(1)}h)
+            </span>`
+          ).join('');
+        } else if (day.thingsWorkedOn) {
+          // Fallback for old data format
+          topicsDisplay = day.thingsWorkedOn;
+        }
+        
+        const card = document.createElement('div');
+        card.className = 'details-card bg-white border border-gray-200 rounded-lg p-5 mb-4 shadow-sm hover:shadow-md transition-all';
+        card.innerHTML = `
+          <div class="flex justify-between items-center mb-3">
+            <h3 class="font-semibold text-gray-800 flex items-center">
+              <i class="fas fa-calendar-day mr-2 text-blue-500"></i>${day.date}
+            </h3>
+            <span class="text-sm font-medium ${day.utilization >= 0.8 ? 'text-green-600' : day.utilization >= 0.5 ? 'text-yellow-600' : 'text-red-600'}">
+              ${utilization}% utilization
+            </span>
+          </div>
+          <div class="mb-3">
+            <div class="flex justify-between text-sm text-gray-600 mb-2">
+              <span><i class="far fa-clock mr-1"></i>Available: ${day.totalHoursNumeric.toFixed(1)}h</span>
+              <span><i class="fas fa-check-circle mr-1"></i>Worked: ${day.hoursWorkedNumeric.toFixed(1)}h</span>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-2.5">
+              <div class="h-2.5 rounded-full ${progressColor}" style="width: ${utilization}%"></div>
+            </div>
+          </div>
+          <div class="text-sm">
+            <p class="text-gray-700 font-medium mb-2"><i class="fas fa-book mr-1"></i>Topics Covered:</p>
+            <div class="flex flex-wrap">${topicsDisplay}</div>
+          </div>`;
+        container.appendChild(card);
+      });
+    }
+
+    // Update utilization ring
+    function updateUtilizationRing(data) {
+      if (data.length === 0) {
+        document.getElementById('utilization-percent').textContent = '0%';
+        return;
+      }
+      
+      const avgUtilization = (data.reduce((sum, day) => sum + day.utilization, 0) / data.length) * 100;
+      const ring = document.getElementById('utilization-ring');
+      const circumference = 2 * Math.PI * 45;
+      
+      ring.style.strokeDasharray = circumference;
+      ring.style.strokeDashoffset = circumference - (avgUtilization / 100) * circumference;
+      document.getElementById('utilization-percent').textContent = avgUtilization.toFixed(1) + '%';
+    }
+
+    // Generate insights
+    function generateInsights(data) {
+      const container = document.getElementById('insights-container');
+      container.innerHTML = '';
+      
+      if (data.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-3 text-center py-8">
+            <i class="fas fa-info-circle text-3xl text-gray-300 mb-3"></i>
+            <p class="text-gray-500">No insights available for selected period</p>
+          </div>`;
+        return;
+      }
+      
+      // Calculate insights
+      const totalHours = data.reduce((sum, day) => sum + day.hoursWorkedNumeric, 0);
+      const avgDailyHours = totalHours / data.length;
+      const avgUtilization = (data.reduce((sum, day) => sum + day.utilization, 0) / data.length) * 100;
+      const bestDay = data.reduce((max, day) => day.hoursWorkedNumeric > max.hoursWorkedNumeric ? day : max, data[0]);
+      
+      // Get most studied topic
+      const topicHours = {};
+      data.forEach(day => {
+        if (day.topics) {
+          day.topics.forEach(topic => {
+            const normalized = topic.topic.toLowerCase();
+            topicHours[normalized] = (topicHours[normalized] || 0) + topic.hours;
+          });
+        }
+      });
+      
+      const mostStudiedTopic = Object.entries(topicHours).sort((a, b) => b[1] - a[1])[0];
+      
+      // Insight 1: Productivity Tip
+      container.appendChild(createInsightCard(
+        'Productivity Tip',
+        avgDailyHours > 6 ? 
+          'You\'re putting in great hours! Consider adding short breaks to maintain focus.' : 
+          'Try to maintain consistent study hours each day for better retention.',
+        'fa-lightbulb',
+        'bg-blue-50 text-blue-800 border-l-4 border-blue-500'
+      ));
+      
+      // Insight 2: Utilization Analysis
+      container.appendChild(createInsightCard(
+        'Utilization Analysis',
+        avgUtilization > 80 ? 
+          'Excellent time utilization! You\'re making the most of your available time.' :
+          avgUtilization > 50 ?
+          'Good utilization. Try to plan your day better to increase study time.' :
+          'Low utilization detected. Consider adjusting your schedule to focus more on studies.',
+        'fa-chart-line',
+        'bg-purple-50 text-purple-800 border-l-4 border-purple-500'
+      ));
+      
+      // Insight 3: Best Performance
+      container.appendChild(createInsightCard(
+        'Best Performance',
+        `Your most productive day was ${bestDay.date} with ${bestDay.hoursWorkedNumeric.toFixed(1)} hours studied. Try to replicate those conditions.`,
+        'fa-trophy',
+        'bg-yellow-50 text-yellow-800 border-l-4 border-yellow-500'
+      ));
+      
+      // Insight 4: Topic Focus
+      if (mostStudiedTopic) {
+        container.appendChild(createInsightCard(
+          'Topic Focus',
+          `You've spent the most time on "${mostStudiedTopic[0]}" (${mostStudiedTopic[1].toFixed(1)} hours). Keep up the focus!`,
+          'fa-book',
+          'bg-green-50 text-green-800 border-l-4 border-green-500'
+        ));
+      }
+      
+      // Insight 5: Consistency
+      const daysWithData = data.filter(day => day.hoursWorkedNumeric > 0).length;
+      const consistencyPercentage = (daysWithData / data.length) * 100;
+      container.appendChild(createInsightCard(
+        'Consistency',
+        `You've studied on ${daysWithData} out of ${data.length} days (${consistencyPercentage.toFixed(0)}% consistency).`,
+        'fa-calendar-check',
+        'bg-indigo-50 text-indigo-800 border-l-4 border-indigo-500'
+      ));
+    }
+
+    // Helper to create insight cards
+    function createInsightCard(title, text, icon, classes) {
+      const card = document.createElement('div');
+      card.className = `rounded-lg p-5 ${classes} hover:shadow-md transition-shadow`;
+      card.innerHTML = `
+        <div class="flex items-start">
+          <div class="mr-4 mt-1 text-xl">
+            <i class="fas ${icon}"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-lg mb-2">${title}</h3>
+            <p class="text-gray-700">${text}</p>
+          </div>
+        </div>`;
+      return card;
+    }
+
+    // Setup search functionality
+    function setupSearch() {
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        const term = e.target.value.toLowerCase();
+        
+        if (term.length === 0) {
+          updateDetailsCards(filteredData);
+          return;
+        }
+        
+        const searchFilteredData = filteredData.filter(day => {
+          // Check date
+          if (day.date.toLowerCase().includes(term)) return true;
+          
+          // Check old format topics
+          if (day.thingsWorkedOn && day.thingsWorkedOn.toLowerCase().includes(term)) return true;
+          
+          // Check new format topics
+          if (day.topics && Array.isArray(day.topics)) {
+            return day.topics.some(topicObj => {
+              const topicToSearch = topicObj.normalizedTopic ||
+                                   (topicObj.topic && topicObj.topic.toLowerCase());
+              return topicToSearch && topicToSearch.includes(term);
+            });
+          }
+          
+          return false;
+        });
+        
+        updateDetailsCards(searchFilteredData);
+      });
+    }
+    
+    // Get progress color based on utilization
+    function getProgressColor(utilization) {
+      if (utilization >= 0.9) return 'bg-green-500';
+      if (utilization >= 0.7) return 'bg-green-400';
+      if (utilization >= 0.5) return 'bg-yellow-400';
+      if (utilization > 0) return 'bg-red-400';
+      return 'bg-gray-400';
+    }
+
+    // Add event listener for "All Time" button
+    document.getElementById('all-months')?.addEventListener('click', () => {
+      filterByMonth('all');
+      // Update active state
+      document.querySelectorAll('.month-btn').forEach(btn => btn.classList.remove('active'));
+      document.getElementById('all-months').classList.add('active');
+    });
+
+    // Initialize the dashboard when page loads
+    document.addEventListener('DOMContentLoaded', () => {
+      auth.onAuthStateChanged((user) => {
+        if (user) {
+          loadData(user.uid);
+        } else {
+          console.log("No user signed in");
+          window.location.href = "login.html";
+        }
+      });
+      
+      // Set up real-time updates
+      db.collection("studyLogs")
+        .orderBy("timestamp", "desc")
+        .onSnapshot((snapshot) => {
+          const user = auth.currentUser;
+          if (user) {
+            loadData(user.uid);
+          }
+        });
+    });
+  </script>
+</body>
+</html>

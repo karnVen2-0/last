@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - Study Tracker</title>
+ <!-- <script src="https://cdn.tailwindcss.com"></script>-->
+  <link rel="stylesheet" href="output.css">
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+ 
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center">
+  <div class="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
+    <h1 class="text-2xl font-bold text-center mb-6">Study Tracker Login</h1>
+    <button id="google-login" class="w-full bg-red-500 hover:bg-red-600 text-white py-2 rounded flex items-center justify-center gap-2">
+      <i class="fab fa-google"></i> Sign in with Google
+    </button>
+    <div id="error-message" class="text-red-500 mt-4 text-center hidden"></div>
+  </div>
+
+  <script>
+    // Initialize Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyAvwC7n8Rap05Mqyjuks9VVtFx6wbx9t00",
+      authDomain: "fire-now-cc2b6.firebaseapp.com",
+      projectId: "fire-now-cc2b6",
+      storageBucket: "fire-now-cc2b6.appspot.com",
+      messagingSenderId: "174358495539",
+      appId: "1:174358495539:web:98d054cf540042ba4e3e46",
+      measurementId: "G-24E69GKXQR"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+
+    // Google login handler
+    document.getElementById('google-login').addEventListener('click', () => {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      auth.signInWithPopup(provider)
+        .then(() => {
+          // Redirect to dashboard on success
+          window.location.href = "dashboard.html";
+        })
+        .catch((error) => {
+          document.getElementById('error-message').textContent = error.message;
+          document.getElementById('error-message').classList.remove('hidden');
+        });
+    });
+  </script>
+</body>
+</html>

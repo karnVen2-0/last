@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Study Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+ <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+
+  <script src="firebase-config.js"></script>
+  
+</head>
+<body>
+
+
+  
+  <div class="container">
+    <h1>Study Tracker</h1>
+
+
+
+<div id="app-content" style="display:none;">
+  <!-- Your existing form goes here -->
+</div>
+    
+    <form id="studyForm" class="form-card">
+      <h2>Add New Entry</h2>
+      
+      <div class="form-group">
+        <label for="date">Date:</label>
+        <input type="date" id="date" required>
+      </div>
+      
+      <div class="form-group">
+        <label for="totalHoursAvailable">Total Hours Available:</label>
+        <input type="number" step="0.1" id="totalHoursAvailable" placeholder="e.g., 8.5" required>
+      </div>
+      
+      <div class="form-group">
+        <label for="hoursWorked">Hours Worked:</label>
+        <input type="number" step="0.1" id="hoursWorked" placeholder="e.g., 6.25" required>
+      </div>
+      
+      <div class="form-group">
+        <label for="thingsWorkedOn">Topics Worked On:</label>
+        <textarea id="thingsWorkedOn" placeholder="JavaScript:2, React:1.5, Algorithms:0.75"></textarea>
+<small>Format: Topic:Hours (comma separated)</small>
+      </div>
+
+      </div>
+      
+      <button type="submit">Save Entry</button>
+      <a href="dashboard.html" class="dashboard-link">View Dashboard</a>
+    </form>
+  </div>
+
+  <script>
+const form = document.getElementById("studyForm");
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+    
+  // Add this check
+  const user = firebase.auth().currentUser;
+  if (!user) {
+    alert("Please sign in first!");
+    return;
+  }
+
+  const dateInput = new Date(document.getElementById("date").value);
+  const formattedDate = dateInput.toLocaleDateString('en-US', {
+    month: 'short',
+    day: '2-digit'
+  }).replace(' ', '-');
+
+  const totalHours = parseFloat(document.getElementById("totalHoursAvailable").value);
+  const workedHours = parseFloat(document.getElementById("hoursWorked").value);
+  const topicsInput = document.getElementById("thingsWorkedOn").value;
+
+  // Parse topics into an array of objects
+  const topicsArray = topicsInput.split(',')
+    .map(item => item.trim())
+    .filter(item => item.includes(':'))
+    .map(item => {
+      const [topic, hours] = item.split(':').map(part => part.trim());
+      return {
+        topic: topic,
+        normalizedTopic: topic.toLowerCase(),
+        hours: parseFloat(hours) || 0
+      };
+    });
+
+  // Calculate total hours from topics to ensure it matches workedHours
+  const calculatedWorkedHours = topicsArray.reduce((sum, item) => sum + item.hours, 0);
+  
+  if (Math.abs(calculatedWorkedHours - workedHours) > 0.1) {
+    alert(`Warning: Sum of topic hours (${calculatedWorkedHours}) doesn't match worked hours (${workedHours})`);
+    return;
+  }
+
+  const docRef = db.collection("users").doc(user.uid).collection("studyLogs").doc(formattedDate);
+
+  const docSnap = await docRef.get();
+
+  if (docSnap.exists) {
+    // Merge with existing data
+    const prev = docSnap.data();
+    
+    // Merge topics - group by topic and sum hours
+    const existingTopics = prev.topics || [];
+    const mergedTopics = [...existingTopics];
+    
+    topicsArray.forEach(newTopic => {
+      const existingIndex = mergedTopics.findIndex(t => t.topic === newTopic.topic);
+      if (existingIndex >= 0) {
+        mergedTopics[existingIndex].hours += newTopic.hours;
+      } else {
+        mergedTopics.push(newTopic);
+      }
+    });
+
+    // Get previous numeric values (fall back to 0 if not present)
+    const prevTotalHours = parseFloat(prev.totalHoursNumeric) || 0;
+    const prevWorkedHours = parseFloat(prev.hoursWorkedNumeric) || 0;
+
+    await docRef.update({
+      userId:user.uid,
+      totalHoursAvailable: (totalHours) + " hours",
+      hoursWorked: (prevWorkedHours + workedHours) + " hours",
+      totalHoursNumeric:  totalHours,
+      hoursWorkedNumeric: prevWorkedHours + workedHours,
+      topics: mergedTopics,
+      timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } else {
+    // New entry
+    await docRef.set({
+      userId:user.uid,
+      date: formattedDate,
+      totalHoursAvailable: totalHours + " hours",
+      hoursWorked: workedHours + " hours",
+      topics: topicsArray,
+      timestamp: dateInput,
+      totalHoursNumeric: totalHours,
+      hoursWorkedNumeric: workedHours
+    });
+  }
+
+  form.reset();
+  alert("Entry saved successfully!");
+});
+</script>
+
+</body>
+</html>
